@@ -56,6 +56,7 @@
     finance: { theme: 'yellow', mascot: 'green-star-eyes' },
     tech: { theme: 'blue', mascot: 'red-cool' },
     design: { theme: 'pink', mascot: 'red-star-eyes' },
+    media: { theme: 'pink', mascot: 'red-star-eyes' },
     events: { theme: 'yellow', mascot: 'red-excited' },
     outreach: { theme: 'pink', mascot: 'green-excited' },
     content: { theme: 'blue', mascot: 'red-curious' },

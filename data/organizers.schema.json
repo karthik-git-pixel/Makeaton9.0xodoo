@@ -32,7 +32,7 @@
         },
         "team": {
           "type": "string",
-          "description": "The column the card is dealt into, shown as written on the column's tab (e.g. Core, Finance Team, Outreach). Core, Finance, Tech, Design, Events, Outreach, Content, PR and Faculty have their own colours, mascots and icons (a trailing \"Team\" doesn't matter); any other team gets a column too.",
+          "description": "The column the card is dealt into, shown as written on the column's tab (e.g. Core, Finance Team, Outreach). Core, Finance, Tech, Design, Media, Events, Outreach, Content, PR and Faculty have their own colours, mascots and icons (a trailing \"Team\" doesn't matter); any other team gets a column too.",
           "minLength": 1,
           "maxLength": 16
         },

@@ -40,6 +40,14 @@
     "photo": "assets/organizers/amrutha-m.webp"
   },
   {
+    "id": "devika-s-kumar",
+    "name": "Devika S Kumar",
+    "team": "Finance Team",
+    "position": "Finance",
+    "linkedin": "https://www.linkedin.com/in/devika-s-kumar-089716218",
+    "photo": "assets/organizers/devika-s-kumar.webp"
+  },
+  {
     "id": "muhsin-ali-p",
     "name": "Muhsin Ali P",
     "team": "Finance Team",
@@ -48,9 +56,17 @@
     "photo": "assets/organizers/muhsin-ali-p.webp"
   },
   {
+    "id": "shibily-p",
+    "name": "Shibily P",
+    "team": "Media",
+    "position": "Video Editor",
+    "linkedin": "https://www.linkedin.com/in/shibily-p-106b67386",
+    "photo": "assets/organizers/shibily-p.webp"
+  },
+  {
     "id": "samir-navas",
     "name": "Samir Navas",
-    "team": "Design",
+    "team": "Media",
     "position": "Design Team Member",
     "linkedin": "https://www.linkedin.com/in/samir-navas-a6128633b",
     "photo": "assets/organizers/samir-navas.webp"
@@ -58,15 +74,23 @@
   {
     "id": "aryan-s-vijayan",
     "name": "Aryan S Vijayan",
-    "team": "Design",
+    "team": "Media",
     "position": "Design Team Member",
     "linkedin": "https://www.linkedin.com/in/aryan-s-vijayan-a0bb29390",
     "photo": "assets/organizers/aryan-s-vijayan.webp"
   },
   {
+    "id": "amal-vinayan",
+    "name": "Amal Vinayan",
+    "team": "Media",
+    "position": "Design Team Member",
+    "linkedin": "https://www.linkedin.com/in/amal-vinayan-859379327",
+    "photo": "assets/organizers/amal-vinayan.webp"
+  },
+  {
     "id": "s-sruthy",
     "name": "S. Sruthy",
-    "team": "Design",
+    "team": "Media",
     "position": "Design Team Member",
     "linkedin": "https://www.linkedin.com/in/sruthy-s-b57116298",
     "photo": "assets/organizers/s-sruthy.webp"
