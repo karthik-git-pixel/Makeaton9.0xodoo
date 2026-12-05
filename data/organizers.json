@@ -48,6 +48,14 @@
     "photo": "assets/organizers/devika-s-kumar.webp"
   },
   {
+    "id": "jayasurya-jayakumar",
+    "name": "Jayasurya Jayakumar",
+    "team": "Finance Team",
+    "position": "Finance Team Member",
+    "linkedin": "https://www.linkedin.com/in/jayasurya-jayakumar-b4a878252?utm_source=share_via&utm_content=profile&utm_medium=member_ios",
+    "photo": "assets/organizers/jayasurya-jayakumar.webp"
+  },
+  {
     "id": "muhsin-ali-p",
     "name": "Muhsin Ali P",
     "team": "Finance Team",
@@ -102,6 +110,14 @@
     "position": "Design Team Member",
     "linkedin": "https://www.linkedin.com/in/sruthy-s-b57116298",
     "photo": "assets/organizers/s-sruthy.webp"
+  },
+  {
+    "id": "maria-simon",
+    "name": "Maria Simon",
+    "team": "Media",
+    "position": "Design Team Member",
+    "linkedin": "https://www.linkedin.com/in/maria-simon-1a74553a7",
+    "photo": "assets/organizers/maria-simon.webp"
   },
   {
     "id": "akshay-s",
