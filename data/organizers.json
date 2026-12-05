@@ -64,6 +64,14 @@
     "photo": "assets/organizers/shibily-p.webp"
   },
   {
+    "id": "aldrin-k-robin",
+    "name": "Aldrin K Robin",
+    "team": "Media",
+    "position": "Video Editor",
+    "linkedin": "https://www.linkedin.com/in/aldrin-robin",
+    "photo": "assets/organizers/aldrin-k-robin.webp"
+  },
+  {
     "id": "samir-navas",
     "name": "Samir Navas",
     "team": "Media",
@@ -94,6 +102,14 @@
     "position": "Design Team Member",
     "linkedin": "https://www.linkedin.com/in/sruthy-s-b57116298",
     "photo": "assets/organizers/s-sruthy.webp"
+  },
+  {
+    "id": "akshay-s",
+    "name": "Akshay S",
+    "team": "Media",
+    "position": "Media Team Lead",
+    "linkedin": "https://www.linkedin.com/in/akshay-s-730774336",
+    "photo": "assets/organizers/akshay-s.webp"
   },
   {
     "id": "kamesh-singh",
