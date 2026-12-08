@@ -1,11 +1,9 @@
 /**
  * Run-A-Ton · audio.js
- * The game's sound effects, all synthesized live with the Web Audio API:
- * nothing to download, and every effect varies a little each time, so nothing
- * sounds like one sample on repeat.
+ * The game's sound effects using the Web Audio API:
  *
- *   sfx    sparkles (a soft bell that climbs a scale along a line of them),
- *          moves, power-ups, hits, announcements, the crash, game over.
+ *   sfx    coin / sparkle (assets/play/coin.wav sample, trimmed for instant
+ *          hit-synced playback) and hit / crash (synthesized live).
  *
  * Browsers only allow sound after the player has touched the page, so nothing
  * plays until the first tap or key press. Sound effects have an on/off switch,
@@ -15,6 +13,7 @@
  */
 
 const Ctor = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
+const COIN_URL = new URL('../../assets/play/coin.wav', import.meta.url).href;
 
 const STORE = { sfx: 'mat9-24h-sfx' };
 const LEVEL = { master: 0.85, sfx: 0.8 };
@@ -35,7 +34,9 @@ const PENTA = [74, 76, 79, 81, 84, 86, 88];
 const STREAK_GAP = 0.4; // s: a longer pause than this starts again at the bottom
 
 /* Shortest time between two plays of an effect (s). */
-const GAP = { sparkle: 0.035, crash: 0.05, block: 0.05, hit: 0.05, coin: 0.035 };
+const GAP = { crash: 0.05, block: 0.05, hit: 0.05 };
+const COIN_MIN_GAP = 0.02;  // minimum gap between consecutive coin samples so simultaneous hits stay clean
+const COIN_MAX_QUEUE = 0.14; // never schedule more than 140 ms ahead
 
 export class AudioEngine {
   constructor() {
@@ -46,6 +47,11 @@ export class AudioEngine {
     this.paused = false;
     this.engine = null;     // the rocket's rumble, while flying
     this.last = {};
+    this.coinAt = -10;
+    this.buffers = {};
+    this.coinRaw = null;
+    this.coinFetch = null;
+    this.coinDecoding = false;
     this.streak = { at: -10, n: 0 };
     this.handlers = [];
     this.started = false;
@@ -57,6 +63,7 @@ export class AudioEngine {
   init() {
     if (!this.supported || this.started) return;
     this.started = true;
+    this.preloadCoin();
     const wake = () => this.unlock();
     for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) {
       window.addEventListener(type, wake, { capture: true, passive: true });
@@ -67,6 +74,28 @@ export class AudioEngine {
     document.addEventListener('visibilitychange', () => (document.hidden ? sleep() : resume()));
     window.addEventListener('pagehide', sleep);
     window.addEventListener('pageshow', resume);
+  }
+
+  /** Fetches the coin sample early so decoding finishes before the first pickup. */
+  preloadCoin() {
+    if (this.coinFetch || typeof fetch !== 'function') return;
+    this.coinFetch = fetch(COIN_URL)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => {
+        if (!buf) return;
+        this.coinRaw = buf;
+        this.decodeCoin();
+      })
+      .catch(() => {});
+  }
+
+  decodeCoin() {
+    if (!this.ctx || !this.coinRaw || this.buffers.coin || this.coinDecoding) return;
+    this.coinDecoding = true;
+    this.ctx.decodeAudioData(this.coinRaw.slice(0))
+      .then((decoded) => { this.buffers.coin = decoded; })
+      .catch(() => {})
+      .finally(() => { this.coinDecoding = false; });
   }
 
   /** Builds the context and the mixer, once. */
@@ -109,6 +138,7 @@ export class AudioEngine {
     const imag = new Float32Array(n);
     for (let k = 1; k < n; k++) real[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * 0.25);
     this.pulse = ctx.createPeriodicWave(real, imag);
+    this.decodeCoin();
     return ctx;
   }
 
@@ -132,6 +162,7 @@ export class AudioEngine {
   }
 
   wake() {
+    this.decodeCoin();
     if (this.ready) return;
     this.ready = true;
     this.emit();
@@ -193,6 +224,14 @@ export class AudioEngine {
     const fx = FX[name];
     if (!fx) return;
     const now = ctx.currentTime;
+    if (name === 'sparkle' || name === 'coin') {
+      const base = now + 0.004 + clamp(o.delay || 0, 0, 0.06);
+      const t = Math.max(base, this.coinAt + COIN_MIN_GAP);
+      if (t - now > COIN_MAX_QUEUE) return;
+      this.coinAt = t;
+      try { fx(this, t, o); } catch (e) { /* a missing sound never breaks the game */ }
+      return;
+    }
     const gap = GAP[name] ?? 0.1;
     if (this.last[name] !== undefined && now - this.last[name] < gap && now >= this.last[name]) return;
     this.last[name] = now;
@@ -321,9 +360,22 @@ const FX = {
    * A line of them comes in at up to 20 a second, so after the first each
    * one is quieter and shorter.
    */
+  /** Plays the uploaded coin collection sample at the exact hit time. */
   sparkle(e, t) {
-    const f = mtof(e.streakNote());
+    e.streakNote();
     const n = e.streak.n;
+    if (e.buffers.coin) {
+      const src = e.ctx.createBufferSource();
+      src.buffer = e.buffers.coin;
+      const g = e.ctx.createGain();
+      g.gain.value = n === 0 ? 0.65 : n < 5 ? 0.54 : 0.45;
+      src.connect(g);
+      g.connect(e.sfxBus);
+      src.start(t);
+      return;
+    }
+    // Fallback only while the audio sample is still decoding
+    const f = mtof(PENTA[Math.min(n, PENTA.length - 1)]);
     const k = n === 0 ? 1 : n < 6 ? 0.5 : 0.38;
     const d = n === 0 ? 0.22 : 0.13;
     const pan = rand(-0.15, 0.15);

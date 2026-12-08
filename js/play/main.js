@@ -58,9 +58,8 @@ export const TUNING = {
 const params = new URLSearchParams(location.search);
 const CAPTURE = params.has('capture'); // tests step the clock by hand
 const DEBUG = params.has('debug');
-/* Sound is switched off for now (user, 2026-11-27): no sound at all and no
-   sound switches. true brings back the effects in js/play/audio.js. */
-const SOUND = false;
+/* Sound effects (coin collection and obstacle hit) are enabled via js/play/audio.js. */
+const SOUND = true;
 const REDUCED_MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const CONFETTI = ['#FCC230', '#EF4225', '#4080FB', '#AD69FF', '#F57EB4', '#22AC5F', '#FFE23A', '#FFFFFF'];
@@ -908,7 +907,13 @@ function start() {
       const P = TUNING.player;
       const box = { x: G.x, y: G.y, w: P.w, h: G.slideLeft > 0 ? P.hSlide : P.h, d: P.d };
       const events = obstacles.check(box, prevDistance, G.distance, G.speed);
+      const frameDt = G.speed > 0 ? Math.max(0, (G.distance - prevDistance) / G.speed) : 0;
+      let firstSparkleU = Infinity;
+      for (const e of events) if (e.kind === 'sparkle' && e.hitU < firstSparkleU) firstSparkleU = e.hitU;
       for (const e of events) {
+        if (e.kind === 'sparkle' && Number.isFinite(firstSparkleU)) {
+          e.delay = Math.max(0, (e.hitU - firstSparkleU) * frameDt);
+        }
         handleEvent(e);
         if (G.state !== 'run') break;
       }
@@ -1019,7 +1024,7 @@ function start() {
         G.sparkles++;
         ui.setSparkles(G.sparkles, true);
         award(TUNING.points.sparkle);
-        audio.sfx('sparkle');
+        audio.sfx('sparkle', { delay: e.delay || 0 });
         // the glints go off where the sparkle pops to: above the star's head, in front of it
         sparkleBurst(it.x, it.popTop, it.popZ, it.mag ? 5 : 10);
         break;

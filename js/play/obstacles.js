@@ -1290,12 +1290,15 @@ export class Obstacles {
         const alongside = zPrev < PICK.z && zNow > -PICK.z;
         const touch = alongside && Math.abs(p.x - it.x) < PICK.x && it.y + PICK.below < p.y + p.h + 0.05 && it.y + PICK.above > p.y - 0.05;
         if (touch || (it.mag && zNow > -1.5)) {
+          const hitZ = touch ? -PICK.z : -1.5;
+          const dzFrame = zNow - zPrev;
+          const hitU = dzFrame > 1e-5 && zPrev < hitZ ? Math.max(0, Math.min(1, (hitZ - zPrev) / dzFrame)) : 0;
           it.gone = 0;
           // where it pops from: in front of the star, rising to above its head (see writeInstances)
           it.popZ = Math.min(zNow, -POP_FRONT);
           it.popY = it.y;
           it.popTop = Math.max(it.y, p.y + p.h) + 0.45;
-          events.push({ kind: it.type, item: it });
+          events.push({ kind: it.type, item: it, hitU });
         }
         continue;
       }
