@@ -727,7 +727,7 @@ export function shieldMaterial(color = '#FFE23A') {
 /* ---------------------------------------------------------------------------
    Particles: one point cloud per blend kind, drawn in a single call.
    Shapes: 0 soft puff (dust, steam), 1 four-point sparkle, 2 confetti/shard,
-   3 heart, 4 square pixel (the last two for the shop's trails).
+   3 heart, 4 square pixel, 5 coloured sparkle with a white centre.
    --------------------------------------------------------------------------- */
 const PARTICLE_VERT = /* glsl */ `
 attribute float aSize;
@@ -758,6 +758,7 @@ void main() {
   vec2 p = gl_PointCoord * 2.0 - 1.0;
   float c = cos(vAngle), s = sin(vAngle);
   p = mat2(c, -s, s, c) * p;
+  vec3 col = vColor;
   float a;
   if (vShape < 0.5) {
     a = smoothstep(1.0, 0.25, length(p));
@@ -774,14 +775,22 @@ void main() {
       ? length(h - vec2(0.25, 0.75)) - 0.35355
       : sqrt(min(dot(h - vec2(0.0, 1.0), h - vec2(0.0, 1.0)), dot(h - 0.5 * max(h.x + h.y, 0.0), h - 0.5 * max(h.x + h.y, 0.0)))) * sign(h.x - h.y);
     a = 1.0 - smoothstep(-0.03, 0.02, d);
-  } else {
+  } else if (vShape < 4.5) {
     // a square pixel, hard edged
     vec2 q = abs(p);
     a = (1.0 - smoothstep(0.74, 0.8, q.x)) * (1.0 - smoothstep(0.74, 0.8, q.y));
+  } else {
+    // Broad, curved points keep their colour around a bright inner star.
+    vec2 q = abs(p) * vec2(1.12, 1.0);
+    float d = q.x + q.y + 3.4 * q.x * q.y;
+    float aa = min(0.22, 0.5 * fwidth(d));
+    a = 1.0 - smoothstep(0.94 - aa, 0.94 + aa, d);
+    float core = q.x + q.y + 14.0 * q.x * q.y;
+    col = mix(vec3(1.0), vColor, smoothstep(0.26, 0.42, core));
   }
   a *= vAlpha;
   if (a < 0.02) discard;
-  gl_FragColor = vec4(vColor, a);
+  gl_FragColor = vec4(col, a);
   #include <colorspace_fragment>
 }`;
 
@@ -835,7 +844,7 @@ export class Particles {
   }
 
   /**
-   * p: { x, y, z, vx, vy, vz, color, size, life, shape, gravity, drag, spin, grow, angle }
+   * p: { x, y, z, vx, vy, vz, color, size, life, shape, gravity, drag, spin, grow, pulse, angle }
    */
   spawn(p) {
     if (this.list.length >= this.limit) return;
@@ -852,6 +861,7 @@ export class Particles {
     o.drag = p.drag || 0;
     o.spin = p.spin || 0;
     o.grow = p.grow || 0;
+    o.pulse = p.pulse || 0;
     o.angle = p.angle ?? Math.random() * Math.PI * 2;
     o.fade = p.fade ?? 0.4;
     this.list.push(o);
@@ -872,7 +882,8 @@ export class Particles {
       const alpha = Math.min(1, o.t / 0.06) * (u > 1 - o.fade ? (1 - u) / o.fade : 1);
       A.position.array[n * 3] = o.x; A.position.array[n * 3 + 1] = o.y; A.position.array[n * 3 + 2] = o.z;
       A.color.array[n * 3] = o.r; A.color.array[n * 3 + 1] = o.g; A.color.array[n * 3 + 2] = o.b;
-      A.aSize.array[n] = o.size * (1 + o.grow * u);
+      const pulse = o.pulse ? o.pulse * (Math.sin(Math.PI * u) - 1) : 0;
+      A.aSize.array[n] = o.size * (1 + o.grow * u + pulse);
       A.aAngle.array[n] = o.angle;
       A.aShape.array[n] = o.shape;
       A.aAlpha.array[n] = alpha;

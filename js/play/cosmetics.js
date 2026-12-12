@@ -13,7 +13,7 @@
  * tip at (0.03, 0.94); the body is about 0.45 thick there.
  */
 import * as THREE from 'three';
-import { toonMaterial, tintToonMaterial, outlineMaterial, mergeColored, weld, sparkleShape, shared, Particles, keepNote } from './fx.js';
+import { toonMaterial, tintToonMaterial, outlineMaterial, mergeColored, weld, sparkleShape, shared, Particles } from './fx.js';
 
 export const RARITY = {
   common: { label: 'Common' },
@@ -37,7 +37,7 @@ export const ITEMS = [
   { id: 'stardust', slot: 'trail', name: 'Stardust', price: 2500, rarity: 'common', blurb: 'A stream of golden sparkles.' },
   { id: 'confetti', slot: 'trail', name: 'Confetti Pop', price: 5000, rarity: 'common', blurb: 'Every run is a celebration.' },
   { id: 'hearts', slot: 'trail', name: 'Heart Trail', price: 8000, rarity: 'rare', blurb: 'Run with love.' },
-  { id: 'rainbow', slot: 'trail', name: 'Rainbow', price: 12000, rarity: 'legendary', blurb: 'The full spectrum, all the way.' },
+  { id: 'rainbow', slot: 'trail', name: 'Rainbow', price: 12000, rarity: 'legendary', blurb: 'Leave a rainbow of stars.' },
   { id: 'glitch', slot: 'trail', name: 'Glitch', price: 20000, rarity: 'epic', blurb: 'Pixels breaking off behind you.' },
   { id: 'blaze', slot: 'trail', name: 'Blaze', price: 35000, rarity: 'rare', blurb: 'Too hot to catch.' },
 ];
@@ -659,110 +659,34 @@ export class Outfit {
    Trails
    o: where they start and which way is "behind":
    { x, y, z, bx, bz (unit, along the floor), v (how fast the world goes by),
-     across: 'side' | 'up' (how the rainbow's bands are laid side by side) }
+     preview (running on the spot in the shop) }
    --------------------------------------------------------------------------- */
 const CONFETTI = ['#FCC230', '#EF4225', '#4080FB', '#AD69FF', '#F57EB4', '#22AC5F', '#FFE23A', '#FFFFFF'];
-const RAINBOW = ['#FF4167', '#FF9032', '#FFEA40', '#42EF91', '#35DAFF', '#4776FF', '#BE61FF'];
-const ROWS = 24, TRAIL_LIFE = 0.5;
-const ribbonSpeed = (o) => Math.min(6.8, o.v * 0.44);
+const RAINBOW = ['#FF285B', '#FF7818', '#FFE217', '#20EE76', '#13DFFF', '#396AFF', '#B744FF'];
 
-/** One strip for all seven colours. Pairs of vertices give each band a
- * solid centre and a small blend into its neighbours. */
-function rainbowRibbon(icon = false) {
-  const stops = [-1];
-  const colors = [new THREE.Color('#FFFFFF')];
-  RAINBOW.forEach((hex, i) => {
-    const c = new THREE.Color(hex);
-    const band = 1.9 / RAINBOW.length;
-    stops.push(-0.95 + band * (i + 0.1), -0.95 + band * (i + 0.9));
-    colors.push(c, c);
-  });
-  stops.push(1);
-  colors.push(colors[0]);
-  const stride = stops.length;
-  const geometry = new THREE.PlaneGeometry(1, 1, stride - 1, ROWS);
-  const pos = geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
-  const rgba = new THREE.BufferAttribute(new Float32Array(pos.count * 4), 4);
-  for (let i = 0; i <= ROWS; i++) {
-    const u = i / ROWS;
-    const alpha = icon ? 1 - THREE.MathUtils.smoothstep(u, 0.8, 1)
-      : THREE.MathUtils.smoothstep(u, 0.06, 0.34) * (1 - THREE.MathUtils.smoothstep(u, 0.44, 1));
-    colors.forEach((c, k) => rgba.setXYZW(i * stride + k, c.r, c.g, c.b, alpha * (Math.abs(stops[k]) === 1 ? 0.4 : 1)));
-  }
-  geometry.setAttribute('color', rgba);
-  const material = keepNote(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  material.forceSinglePass = true;
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 4; // just behind the twinkles
-  function row(i, x, y, z, dx, dy) {
-    for (let k = 0; k < stride; k++) {
-      const s = stops[k];
-      pos.setXYZ(i * stride + k, x + dx * s, y + dy * s, z);
-    }
-  }
-  return { mesh, row };
-}
-
-/** Keep a half-second of the runner's path, independent of the particle budget. */
-class RainbowTrail {
-  constructor(scene) {
-    const { mesh, row } = rainbowRibbon();
-    this.mesh = mesh;
-    this.row = row;
-    this.path = Array.from({ length: ROWS + 1 }, () => new THREE.Vector2());
-    this.time = 0;
-    mesh.visible = false;
-    scene.add(mesh);
-  }
-
-  update(dt, o) {
-    const { mesh, path } = this;
-    if (!o) {
-      if (!mesh.visible) return;
-      mesh.material.opacity = Math.max(0, mesh.material.opacity - dt / TRAIL_LIFE);
-      mesh.visible = mesh.material.opacity > 0;
-      return;
-    }
-    if (!mesh.visible) {
-      for (const p of path) p.set(o.x, o.y);
-      this.time = 0;
-      mesh.visible = true;
-    }
-    this.time += dt;
-    mesh.material.opacity = 1;
-    const side = o.across === 'side';
-    const shift = dt * ROWS / TRAIL_LIFE;
-    const length = Math.min(TRAIL_LIFE, this.time) * ribbonSpeed(o);
-    // Work tail-first so the old samples are still available to interpolate.
-    for (let i = ROWS; i > 0; i--) {
-      const from = i - shift;
-      const p = path[i];
-      if (from < 0) p.set(o.x, o.y).lerp(path[0], i / shift);
-      else {
-        const j = Math.floor(from);
-        p.lerpVectors(path[j], path[Math.ceil(from)], from - j);
-      }
-    }
-    path[0].set(o.x, o.y);
-
-    let y = o.y;
-    for (let i = 0; i <= ROWS; i++) {
-      const u = i / ROWS;
-      const back = u * length;
-      const wave = Math.sin(8 * u - this.time * 5) * u;
-      const width = (side ? 0.36 : 0.29) * (1 - 0.8 * u * u);
-      if (side) {
-        // On descent, keep older samples from curling up over the runner.
-        y = Math.min(path[i].y + 0.055 * wave, y + 0.12 * length / ROWS);
-        this.row(i, path[i].x + 0.085 * wave, y - 0.215, o.z + back, width, 0);
-      } else {
-        // Turn with the shop model, with red at the top in the side view.
-        this.row(i, o.x + o.bx * back, o.y + 0.1 * wave, o.z + o.bz * back, 0, -width);
-      }
-    }
-    mesh.geometry.attributes.position.needsUpdate = true;
-  }
+/** Stagger the seven streams so the big stars never come out in a row.
+ * As the shop model turns away, open the fan across the screen instead of up. */
+function rainbowSpark(o, n = 0) {
+  const band = (n * 3) % RAINBOW.length;
+  const s = 2 * band / (RAINBOW.length - 1) - 1;
+  const big = n % 3 === 0, dust = n % 3 === 2;
+  const rear = Math.max(0, o.bz);
+  const up = o.bz > 0 ? Math.abs(o.bx) : 1;
+  const speed = Math.min(6.8, o.v * 0.44);
+  const spread = o.preview ? 1.08 : 1.5;
+  const size = big ? R(0.26, 0.39) : dust ? R(0.08, 0.15) : R(0.14, 0.22);
+  const wave = Math.sin(n * 0.05) * 0.065;
+  return {
+    x: o.x + rear * (s * 0.26 + wave) + R(-0.05, 0.05),
+    y: Math.max(0.22, o.y - rear * 0.25) + up * (-s * 0.23 + wave) + R(-0.08, 0.08),
+    z: o.z,
+    vx: o.bx * speed + rear * s * spread + R(-0.22, 0.22),
+    vy: R(0.44, 0.92) - up * s * 0.52, vz: o.bz * speed,
+    gravity: 2.6, life: R(0.44, 0.54), fade: 0.35,
+    color: dust && n % 2 ? '#FFFFFF' : RAINBOW[band],
+    shape: dust ? 1 : 5, size: o.preview ? size * 0.72 : size,
+    angle: R(-0.25, 0.25), spin: R(-1.8, 1.8), pulse: big ? 0.5 : 0, grow: dust ? -0.4 : 0,
+  };
 }
 
 /** A point around the start, spread across (sideways to the run) and up. */
@@ -800,19 +724,7 @@ export const TRAILS = {
       return { x: snap(p.x), y: snap(p.y), z: p.z, ...drift(o, 0.32, 0), vy: 0, color: pick(['#4FF7FF', '#FF4FE0', '#FFFFFF', '#4FF7FF', '#FF4FE0', '#22AC5F']), size: R(0.1, 0.18), life: R(0.22, 0.46), shape: 4, angle: 0, fade: 0.15 };
     },
   },
-  rainbow: {
-    glow: true, rate: 16, ribbon: true,
-    make: (o) => {
-      const edge = pick([-1, 1]) * R(0.23, 0.37);
-      const side = o.across === 'side';
-      const speed = ribbonSpeed(o);
-      return {
-        x: o.x + (side ? edge : 0), y: o.y + (side ? -0.15 : edge), z: o.z,
-        vx: o.bx * speed, vz: o.bz * speed, vy: R(0, 0.3), color: '#FFFFFF', size: R(0.12, 0.23),
-        life: R(0.32, 0.48), shape: 1, spin: R(-3, 3), grow: -0.4,
-      };
-    },
-  },
+  rainbow: { glow: true, rate: 7 * 3 * RAINBOW.length, make: rainbowSpark }, // seven trios per colour each second
 };
 
 export class Trail {
@@ -821,9 +733,7 @@ export class Trail {
     this.flat = new Particles(scene, { max: 160 });
     this.id = null;
     this.acc = 0;
-    this.scene = scene;
-    this.ribbon = null;
-    this.ribbonOrigin = null;
+    this.sequence = 0;
   }
 
   set(id) {
@@ -831,32 +741,52 @@ export class Trail {
     this.id = id && TRAILS[id] ? id : null;
   }
 
+  /** Rainbow replaces footstep dust with two short arcs of stars on landing. */
+  kickUp(x, z, landing) {
+    if (this.id !== 'rainbow') return false;
+    if (!landing) return true;
+    RAINBOW.forEach((color, i) => {
+      const u = i / (RAINBOW.length - 1);
+      for (const side of [-1, 1]) {
+        this.glow.spawn({
+          x: x + side * 0.2, y: 0.18, z, color, shape: 5,
+          vx: side * (6.5 - 3 * u), vy: 1.6 + 0.9 * Math.sin(Math.PI * u), vz: 1 + 5.5 * u,
+          gravity: 6.5, drag: 1.4, size: 0.31 - 0.1 * u, life: 0.34,
+          angle: 0, spin: side * 3, pulse: 0.65,
+        });
+      }
+    });
+    return true;
+  }
+
   /** Lets the trail out for dt seconds from o (see above). */
   emit(dt, o) {
     const T = this.id && TRAILS[this.id];
     if (!T) return;
     const ps = T.glow ? this.glow : this.flat;
-    this.acc += dt * T.rate;
-    while (this.acc >= 1) { this.acc -= 1; ps.spawn(T.make(o)); }
-    if (T.ribbon) {
-      if (!this.ribbon) this.ribbon = new RainbowTrail(this.scene);
-      this.ribbonOrigin = o;
+    if (this.id === 'rainbow' && !o.preview) {
+      // Bring the fan down with the runner on landing so it stays below the body.
+      for (const p of ps.list) p.y = Math.min(p.y, o.y - 0.12 + (p.z - o.z) * 0.12);
     }
+    this.acc += dt * T.rate;
+    while (this.acc >= 1) { this.acc -= 1; ps.spawn(T.make(o, this.sequence++)); }
   }
 
   update(dt) {
     this.glow.update(dt);
     this.flat.update(dt);
-    if (this.ribbon) this.ribbon.update(dt, this.ribbonOrigin);
-    this.ribbonOrigin = null;
   }
   clear() {
     this.glow.clear(); this.flat.clear(); this.acc = 0;
-    if (this.ribbon) this.ribbon.mesh.visible = false;
-    this.ribbonOrigin = null;
+    this.sequence = 0;
   }
   setView(h, fov, max) { this.glow.setView(h, fov, max); this.flat.setView(h, fov, max); }
-  setBudget(f) { this.glow.setBudget(f); this.flat.setBudget(f); }
+  applyQuality({ particles, glow }) {
+    this.glow.setBudget(particles);
+    this.flat.setBudget(particles);
+    // Without the glow pass, zero alpha would let the page wash out the colours.
+    this.glow.points.material.blendDstAlpha = glow ? THREE.ZeroFactor : THREE.OneFactor;
+  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -902,23 +832,19 @@ export function renderIcon(renderer, id, size = 168) {
     const T = TRAILS[id];
     const ps = T.glow ? st.particles.glow : st.particles.flat;
     const o = { x: 0, y: 0, z: 0, bx: 0, bz: 1, v: 0 };
-    const n = T.ribbon ? 0 : 16;
-    for (let i = 0; i < n; i++) {
-      const u = i / (n - 1);
-      const p = T.make(o);
-      ps.spawn({ ...p, x: -0.62 + u * 1.24 + R(-0.05, 0.05), y: -0.4 + Math.sin(u * 2.4) * 0.62 + R(-0.12, 0.12), z: 0, vx: 0, vy: 0, vz: 0, gravity: 0, life: 10, grow: 0, size: p.size * 2.5 * (0.55 + 0.45 * u) });
-    }
-    if (T.ribbon) {
-      if (!st.ribbon) {
-        st.ribbon = rainbowRibbon(true);
-        for (let i = 0; i <= ROWS; i++) {
-          const u = i / ROWS;
-          st.ribbon.row(i, 0.71 - 1.52 * u, 0.26 - 0.83 * u * u, 0, 0, -0.38 * (1 - 0.55 * u * u));
-        }
-      }
-      holder.add(st.ribbon.mesh);
-      for (const [x, y, size] of [[-0.47, 0.3, 0.36], [0.26, -0.37, 0.42], [0.58, 0.48, 0.29]]) {
+    if (id === 'rainbow') {
+      // One star per colour, big enough to read on the small shop card.
+      const arc = [[-0.68, -0.42, 0.37], [-0.51, -0.12, 0.52], [-0.28, 0.23, 0.6],
+        [-0.11, -0.22, 0.55], [0.17, 0.09, 0.78], [0.44, 0.43, 0.6], [0.6, -0.08, 0.56]];
+      arc.forEach(([x, y, size], i) => ps.spawn({ x, y, z: 0, color: RAINBOW[i], size, life: 10, shape: 5, angle: 0 }));
+      for (const [x, y, size] of [[-0.64, 0.24, 0.24], [0.04, 0.52, 0.31], [0.36, -0.38, 0.33]]) {
         ps.spawn({ x, y, z: 0.05, color: '#FFFFFF', size, life: 10, shape: 1, angle: 0 });
+      }
+    } else {
+      for (let i = 0; i < 16; i++) {
+        const u = i / 15;
+        const p = T.make(o);
+        ps.spawn({ ...p, x: -0.62 + u * 1.24 + R(-0.05, 0.05), y: -0.4 + Math.sin(u * 2.4) * 0.62 + R(-0.12, 0.12), z: 0, vx: 0, vy: 0, vz: 0, gravity: 0, life: 10, grow: 0, size: p.size * 2.5 * (0.55 + 0.45 * u) });
       }
     }
     st.particles.glow.update(0.08);

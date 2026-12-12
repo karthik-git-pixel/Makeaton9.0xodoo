@@ -192,7 +192,7 @@ function start() {
     world.applyQuality(L);
     puffs.setBudget(L.particles);
     glints.setBudget(L.particles);
-    trail.setBudget(L.particles);
+    trail.applyQuality(L);
   }
   applyQuality();
 
@@ -628,7 +628,9 @@ function start() {
   }
   /** Where an item is along the aisle (the star is at 0; ahead is negative). */
   const itemZ = (it) => -(it.at - G.distance);
-  function dust(x, z, n = 2, strength = 1) {
+  function footfall(x, z, landing = false) {
+    if (trail.kickUp(x, z, landing)) return;
+    const n = landing ? 6 : 2, strength = landing ? 1.2 : 1;
     for (let i = 0; i < n; i++) {
       // a small puff that's left behind and fades before it gets near the camera
       puffs.spawn({ x: x + rand(-0.1, 0.1), y: 0.06, z: z + rand(-0.05, 0.1), vx: rand(-0.6, 0.6) * strength, vy: rand(0.3, 0.7) * strength, vz: G.speed * 0.45, color: '#EFE6D6', size: rand(0.1, 0.15) * strength, life: rand(0.22, 0.32), grow: 1.3, drag: 3, fade: 0.7 });
@@ -874,7 +876,7 @@ function start() {
         G.vy = 0;
         mascot.land(impact);
         G.shake = Math.max(G.shake, (REDUCED_MOTION ? 0.03 : 0.08) * impact);
-        if (G.state === 'run') dust(G.x, 0.05, 6, 1.2);
+        if (G.state === 'run') footfall(G.x, 0.05, true);
         if (G.slideOnLand && G.state === 'run') {
           G.slideOnLand = false;
           G.slideLeft = TUNING.slideTime;
@@ -942,17 +944,17 @@ function start() {
     outfit.update(dt, { speed: stride, running: G.state === 'run' || previewRun });
     if (G.state === 'run') {
       // the trail streams back from the star's lower back, towards the camera
-      trail.emit(dt, { x: G.x, y: G.y + (G.slideLeft > 0 ? 0.3 : 0.58), z: 0.22, bx: 0, bz: 1, v: clamp(G.speed, 8, 22), across: 'side' }); // (v capped: at mad speed it would fly into the camera)
+      trail.emit(dt, { x: G.x, y: G.y + (G.slideLeft > 0 ? 0.3 : 0.58), z: 0.22, bx: 0, bz: 1, v: clamp(G.speed, 8, 22) }); // (v capped: at mad speed it would fly into the camera)
     } else if (previewRun) {
       const yaw = mascot.root.rotation.y;
       const bx = -Math.sin(yaw), bz = -Math.cos(yaw);
-      trail.emit(dt, { x: bx * 0.2, y: 0.6, z: bz * 0.2, bx, bz, v: 9, across: 'up' });
+      trail.emit(dt, { x: bx * 0.2, y: 0.6, z: bz * 0.2, bx, bz, v: 9, preview: true });
     }
     trail.update(dt);
 
     // Particles: dust from the boots, steam from coffee, rocket flame, confetti cannons at demo time
     if (G.state === 'run') {
-      if (mascot.footstep && G.y <= 0) dust(G.x + mascot.footstep * 0.12, 0.08, 2);
+      if (mascot.footstep && G.y <= 0) footfall(G.x + mascot.footstep * 0.12, 0.08);
       G.steamT -= dt;
       if (G.steamT <= 0) {
         G.steamT = 0.09;
