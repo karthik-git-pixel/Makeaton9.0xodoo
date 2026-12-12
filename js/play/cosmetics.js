@@ -13,7 +13,7 @@
  * tip at (0.03, 0.94); the body is about 0.45 thick there.
  */
 import * as THREE from 'three';
-import { toonMaterial, tintToonMaterial, outlineMaterial, mergeColored, weld, sparkleShape, shared, Particles } from './fx.js';
+import { toonMaterial, tintToonMaterial, outlineMaterial, mergeColored, weld, sparkleShape, shared, Particles, keepNote } from './fx.js';
 
 export const RARITY = {
   common: { label: 'Common' },
@@ -37,9 +37,9 @@ export const ITEMS = [
   { id: 'stardust', slot: 'trail', name: 'Stardust', price: 2500, rarity: 'common', blurb: 'A stream of golden sparkles.' },
   { id: 'confetti', slot: 'trail', name: 'Confetti Pop', price: 5000, rarity: 'common', blurb: 'Every run is a celebration.' },
   { id: 'hearts', slot: 'trail', name: 'Heart Trail', price: 8000, rarity: 'rare', blurb: 'Run with love.' },
-  { id: 'blaze', slot: 'trail', name: 'Blaze', price: 12000, rarity: 'rare', blurb: 'Too hot to catch.' },
+  { id: 'rainbow', slot: 'trail', name: 'Rainbow', price: 12000, rarity: 'legendary', blurb: 'The full spectrum, all the way.' },
   { id: 'glitch', slot: 'trail', name: 'Glitch', price: 20000, rarity: 'epic', blurb: 'Pixels breaking off behind you.' },
-  { id: 'rainbow', slot: 'trail', name: 'Rainbow', price: 35000, rarity: 'legendary', blurb: 'The full spectrum, all the way.' },
+  { id: 'blaze', slot: 'trail', name: 'Blaze', price: 35000, rarity: 'rare', blurb: 'Too hot to catch.' },
 ];
 export const itemById = (id) => ITEMS.find((i) => i.id === id) || null;
 
@@ -389,17 +389,32 @@ function backpack() {
   };
 }
 
-/** A cape: a thin closed sheet hung from the shoulders, moved every frame. */
+/** A lined cape, gathered at the shoulders and cut into three points. */
 function cape() {
-  const NU = 13, NV = 13, T = 0.03, L = 1.3;
+  // Close pairs of samples keep the gold piping crisp on the same mesh.
+  const across = [-1, -0.93, -0.92, -0.78, -0.64, -0.5, -0.34, -0.18, 0, 0.18, 0.34, 0.5, 0.64, 0.78, 0.92, 0.93, 1];
+  const down = [0, 0.025, 0.035, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.94, 0.95, 1];
+  const NU = across.length, NV = down.length, T = 0.035;
   const n = NU * NV;
   const pos = new Float32Array(n * 2 * 3);
+  const normals = new Float32Array(pos.length);
   const col = new Float32Array(n * 2 * 3);
-  const outer = new THREE.Color('#7A3CE2'), inner = new THREE.Color('#FFD23A');
-  for (let i = 0; i < n; i++) {
-    col.set([outer.r, outer.g, outer.b], i * 3);
-    col.set([inner.r, inner.g, inner.b], (n + i) * 3);
-  }
+  const gold = new THREE.Color('#FFDA45'), lining = new THREE.Color('#FFAE29');
+  const columns = across.map((s, u) => {
+    const scallop = Math.abs(Math.sin(Math.PI * s));
+    const fold = scallop * scallop;
+    const purple = new THREE.Color('#904CFF').lerp(new THREE.Color('#5020AB'), fold);
+    down.forEach((v, row) => {
+      const i = row * NU + u;
+      (Math.abs(s) >= 0.93 || v <= 0.025 || v >= 0.95 ? gold : purple).toArray(col, i * 3);
+      lining.toArray(col, (n + i) * 3);
+    });
+    return {
+      s, y: 0.49 - 0.1 * s * s, z: BACK_Z - 0.05 + 0.012 * s * s,
+      hem: 0.22 * (1 - scallop) - 0.08 * s * s,
+      pleat: 0.12 * fold - 0.055 * s * s,
+    };
+  });
   const id = (u, v, side) => side * n + v * NU + u;
   const idx = [];
   for (let v = 0; v < NV - 1; v++) {
@@ -416,6 +431,7 @@ function cape() {
   for (let v = 0; v < NV - 1; v++) { edge([0, v], [0, v + 1]); edge([NU - 1, v + 1], [NU - 1, v]); }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setIndex(idx);
   const mesh = new THREE.Mesh(geo, mats().tint);
@@ -424,56 +440,86 @@ function cape() {
   mesh.frustumCulled = false;
   hull.frustumCulled = false;
 
-  // a yellow sparkle on the back of the cape (the side the camera sees in a run)
-  const emblem = assemble([{ geometry: sparkleBadge(0.36, 0.46, 0.025), color: '#FFE23A' }]);
+  // Flat applique with its own ink border so a raised outline can't sink into the cloth.
+  const emblem = assemble([
+    { geometry: new THREE.ShapeGeometry(sparkleShape(0.62, 0.72, 0.076)), color: '#241145' },
+    { geometry: new THREE.ShapeGeometry(sparkleShape(0.5, 0.59, 0.06)).translate(0, 0, 0.004), color: '#FFEA42' },
+  ], { ink: false });
   const group = new THREE.Group();
   group.add(mesh, emblem);
 
-  let lift = 0.1;
-  const P = new THREE.Vector3(), Pu = new THREE.Vector3(), Pv = new THREE.Vector3(), N = new THREE.Vector3();
-  function at(u, v, t, wave, out) {
-    const s = 2 * u - 1;
-    const a = lift * (0.45 + 0.55 * v);
-    const len = L * v * (1 + 0.09 * (1 - s * s)); // a curved hem: longest in the middle
-    const topZ = BACK_Z + 0.03 + 0.15 * s * s;   // hugs the back, round to the shoulders
-    const x = s * (0.5 + 0.42 * Math.pow(v, 0.85)) + 0.04 * v * Math.sin(t * 5.3 + u * 5);
-    let y = 0.5 - 0.05 * s * s - len * Math.cos(a);
-    let z = topZ - len * Math.sin(a) - 0.12 * v;
-    z += -0.08 * wave * Math.pow(v, 1.3) * Math.sin(t * (3 + 6 * wave) - v * 4.5 + u * 2.4);
-    z += 0.055 * Math.sin(u * Math.PI * 4) * (0.15 + 0.85 * v); // folds
-    y += 0.03 * wave * v * Math.sin(t * 7 + u * 3);
-    return out.set(x, y, z);
-  }
-  function shape(t, wave) {
+  let lift = 0, phase = 0;
+  const centre = id((NU - 1) / 2, down.indexOf(0.4), 0) * 3;
+  const right = new THREE.Vector3(), up = new THREE.Vector3(), normal = new THREE.Vector3();
+  const rim = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const basis = new THREE.Matrix4();
+  // One normal per grid sample serves both faces. Round the rim outwards
+  // for the ink outline without walking every triangle of the lining.
+  function updateNormals() {
     for (let v = 0; v < NV; v++) {
       for (let u = 0; u < NU; u++) {
-        const uu = u / (NU - 1), vv = v / (NV - 1);
-        at(uu, vv, t, wave, P);
-        const a = lift * (0.45 + 0.55 * vv);
-        // the lining sits a sheet's thickness towards the star
-        const k = id(u, v, 0) * 3, k2 = id(u, v, 1) * 3;
-        pos[k] = P.x; pos[k + 1] = P.y; pos[k + 2] = P.z;
-        pos[k2] = P.x; pos[k2 + 1] = P.y - T * Math.sin(a); pos[k2 + 2] = P.z + T * Math.cos(a);
+        const k = id(u, v, 0) * 3;
+        // Viewed from behind, right is towards the smaller column index.
+        right.fromArray(pos, u === 0 ? k : k - 3).sub(tmp.fromArray(pos, u === NU - 1 ? k : k + 3));
+        up.fromArray(pos, v === 0 ? k : k - NU * 3).sub(tmp.fromArray(pos, v === NV - 1 ? k : k + NU * 3));
+        normal.crossVectors(right, up).normalize();
+        if (u > 0 && u < NU - 1 && v < NV - 1) {
+          normal.toArray(normals, k);
+          normal.negate().toArray(normals, k + n * 3);
+          continue;
+        }
+        rim.set(0, 0, 0);
+        if (u === 0 || u === NU - 1) rim.addScaledVector(right.normalize(), u === 0 ? 1 : -1);
+        if (v === NV - 1) rim.sub(up.normalize());
+        tmp.addVectors(rim, normal).normalize().toArray(normals, k);
+        tmp.subVectors(rim, normal).normalize().toArray(normals, k + n * 3);
+      }
+    }
+    geo.attributes.normal.needsUpdate = true;
+  }
+  function shape() {
+    for (let row = 0; row < NV; row++) {
+      const v = down[row], vv = v * v;
+      // Bend each row as a unit. The wind travels from the pinned collar
+      // towards the hem, where the cloth is free to curl and twist.
+      const angle = 0.37 - 0.24 * v + lift * (0.52 + 0.48 * v);
+      const sin = Math.sin(angle), cos = Math.cos(angle);
+      const width = 0.41 + 0.19 * v + 0.35 * vv;
+      const collar = 0.08 * Math.max(0, 1 - v * 10); // tuck the lining into the shoulders
+      const pleat = v * (1 - 0.85 * lift * vv);
+      const wind = vv * (0.03 + 0.11 * lift);
+      const billow = wind * Math.sin(phase - 5 * v);
+      const twist = wind * Math.sin(phase * 0.76 - 3.5 * v);
+      const sway = wind * 0.75 * Math.sin(phase * 0.55 - 3 * v);
+      for (let u = 0; u < NU; u++) {
+        const p = columns[u];
+        const len = 1.26 * v + p.hem * vv * vv;
+        const depth = p.pleat * pleat + billow + p.s * twist;
+        const k = id(u, row, 0) * 3, k2 = k + n * 3;
+        pos[k] = p.s * width + sway;
+        pos[k + 1] = p.y - len * cos - depth * sin;
+        pos[k + 2] = p.z - len * sin + depth * cos;
+        pos[k2] = pos[k]; pos[k2 + 1] = pos[k + 1] - T * sin; pos[k2 + 2] = pos[k + 2] + T * cos + collar;
       }
     }
     geo.attributes.position.needsUpdate = true;
-    geo.computeVertexNormals();
-    // the emblem rides on the sheet, a little out from it
-    const u0 = 0.5, v0 = 0.42;
-    at(u0, v0, t, wave, P);
-    at(u0 + 0.05, v0, t, wave, Pu).sub(P).normalize();
-    at(u0, v0 - 0.05, t, wave, Pv).sub(P).normalize();
-    N.crossVectors(Pu, Pv).normalize(); // towards the star (the emblem goes the other way, outside)
-    const m = new THREE.Matrix4().makeBasis(Pu.clone().negate(), Pv, N.clone().negate());
-    emblem.quaternion.setFromRotationMatrix(m);
-    emblem.position.copy(P).addScaledVector(N, -0.02);
+    updateNormals();
+    // Use the cloth's own tangent frame for the badge.
+    emblem.position.fromArray(pos, centre);
+    normal.fromArray(normals, centre);
+    up.fromArray(pos, centre - NU * 3).sub(emblem.position);
+    right.crossVectors(up, normal).normalize();
+    up.crossVectors(normal, right);
+    emblem.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, normal));
+    emblem.position.addScaledVector(normal, 0.03);
   }
-  shape(0, 0.3);
+  shape();
   return {
     group,
     update(dt, s) {
-      lift = approach(lift, s.running ? 0.35 + 0.55 * Math.min(s.speed, 1.2) : 0.1, 3, dt);
-      shape(s.t, s.running ? 1 : 0.35);
+      lift = approach(lift, s.running ? 0.32 + 0.26 * s.speed : 0, 5, dt);
+      phase += dt * (2.3 + 8 * lift);
+      shape();
     },
   };
 }
@@ -616,7 +662,108 @@ export class Outfit {
      across: 'side' | 'up' (how the rainbow's bands are laid side by side) }
    --------------------------------------------------------------------------- */
 const CONFETTI = ['#FCC230', '#EF4225', '#4080FB', '#AD69FF', '#F57EB4', '#22AC5F', '#FFE23A', '#FFFFFF'];
-const RAINBOW = ['#FF4D4D', '#FF9F1C', '#FFE23A', '#3DDC84', '#4080FB', '#AD69FF'];
+const RAINBOW = ['#FF4167', '#FF9032', '#FFEA40', '#42EF91', '#35DAFF', '#4776FF', '#BE61FF'];
+const ROWS = 24, TRAIL_LIFE = 0.5;
+const ribbonSpeed = (o) => Math.min(6.8, o.v * 0.44);
+
+/** One strip for all seven colours. Pairs of vertices give each band a
+ * solid centre and a small blend into its neighbours. */
+function rainbowRibbon(icon = false) {
+  const stops = [-1];
+  const colors = [new THREE.Color('#FFFFFF')];
+  RAINBOW.forEach((hex, i) => {
+    const c = new THREE.Color(hex);
+    const band = 1.9 / RAINBOW.length;
+    stops.push(-0.95 + band * (i + 0.1), -0.95 + band * (i + 0.9));
+    colors.push(c, c);
+  });
+  stops.push(1);
+  colors.push(colors[0]);
+  const stride = stops.length;
+  const geometry = new THREE.PlaneGeometry(1, 1, stride - 1, ROWS);
+  const pos = geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  const rgba = new THREE.BufferAttribute(new Float32Array(pos.count * 4), 4);
+  for (let i = 0; i <= ROWS; i++) {
+    const u = i / ROWS;
+    const alpha = icon ? 1 - THREE.MathUtils.smoothstep(u, 0.8, 1)
+      : THREE.MathUtils.smoothstep(u, 0.06, 0.34) * (1 - THREE.MathUtils.smoothstep(u, 0.44, 1));
+    colors.forEach((c, k) => rgba.setXYZW(i * stride + k, c.r, c.g, c.b, alpha * (Math.abs(stops[k]) === 1 ? 0.4 : 1)));
+  }
+  geometry.setAttribute('color', rgba);
+  const material = keepNote(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  material.forceSinglePass = true;
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4; // just behind the twinkles
+  function row(i, x, y, z, dx, dy) {
+    for (let k = 0; k < stride; k++) {
+      const s = stops[k];
+      pos.setXYZ(i * stride + k, x + dx * s, y + dy * s, z);
+    }
+  }
+  return { mesh, row };
+}
+
+/** Keep a half-second of the runner's path, independent of the particle budget. */
+class RainbowTrail {
+  constructor(scene) {
+    const { mesh, row } = rainbowRibbon();
+    this.mesh = mesh;
+    this.row = row;
+    this.path = Array.from({ length: ROWS + 1 }, () => new THREE.Vector2());
+    this.time = 0;
+    mesh.visible = false;
+    scene.add(mesh);
+  }
+
+  update(dt, o) {
+    const { mesh, path } = this;
+    if (!o) {
+      if (!mesh.visible) return;
+      mesh.material.opacity = Math.max(0, mesh.material.opacity - dt / TRAIL_LIFE);
+      mesh.visible = mesh.material.opacity > 0;
+      return;
+    }
+    if (!mesh.visible) {
+      for (const p of path) p.set(o.x, o.y);
+      this.time = 0;
+      mesh.visible = true;
+    }
+    this.time += dt;
+    mesh.material.opacity = 1;
+    const side = o.across === 'side';
+    const shift = dt * ROWS / TRAIL_LIFE;
+    const length = Math.min(TRAIL_LIFE, this.time) * ribbonSpeed(o);
+    // Work tail-first so the old samples are still available to interpolate.
+    for (let i = ROWS; i > 0; i--) {
+      const from = i - shift;
+      const p = path[i];
+      if (from < 0) p.set(o.x, o.y).lerp(path[0], i / shift);
+      else {
+        const j = Math.floor(from);
+        p.lerpVectors(path[j], path[Math.ceil(from)], from - j);
+      }
+    }
+    path[0].set(o.x, o.y);
+
+    let y = o.y;
+    for (let i = 0; i <= ROWS; i++) {
+      const u = i / ROWS;
+      const back = u * length;
+      const wave = Math.sin(8 * u - this.time * 5) * u;
+      const width = (side ? 0.36 : 0.29) * (1 - 0.8 * u * u);
+      if (side) {
+        // On descent, keep older samples from curling up over the runner.
+        y = Math.min(path[i].y + 0.055 * wave, y + 0.12 * length / ROWS);
+        this.row(i, path[i].x + 0.085 * wave, y - 0.215, o.z + back, width, 0);
+      } else {
+        // Turn with the shop model, with red at the top in the side view.
+        this.row(i, o.x + o.bx * back, o.y + 0.1 * wave, o.z + o.bz * back, 0, -width);
+      }
+    }
+    mesh.geometry.attributes.position.needsUpdate = true;
+  }
+}
 
 /** A point around the start, spread across (sideways to the run) and up. */
 function around(o, side, up) {
@@ -654,9 +801,17 @@ export const TRAILS = {
     },
   },
   rainbow: {
-    glow: true, rate: 10, ribbon: true,
-    // the bands themselves come from Trail.emit(); these are the twinkles over them
-    make: (o) => ({ ...around(o, 0.2, 0.22), ...drift(o, 0.44, 0.2), vy: R(0, 0.4), color: '#FFFFFF', size: R(0.14, 0.2), life: R(0.32, 0.48), shape: 1, spin: R(-4, 4), drag: 1 }),
+    glow: true, rate: 16, ribbon: true,
+    make: (o) => {
+      const edge = pick([-1, 1]) * R(0.23, 0.37);
+      const side = o.across === 'side';
+      const speed = ribbonSpeed(o);
+      return {
+        x: o.x + (side ? edge : 0), y: o.y + (side ? -0.15 : edge), z: o.z,
+        vx: o.bx * speed, vz: o.bz * speed, vy: R(0, 0.3), color: '#FFFFFF', size: R(0.12, 0.23),
+        life: R(0.32, 0.48), shape: 1, spin: R(-3, 3), grow: -0.4,
+      };
+    },
   },
 };
 
@@ -666,10 +821,13 @@ export class Trail {
     this.flat = new Particles(scene, { max: 160 });
     this.id = null;
     this.acc = 0;
-    this.ribbonAcc = 0;
+    this.scene = scene;
+    this.ribbon = null;
+    this.ribbonOrigin = null;
   }
 
   set(id) {
+    if (id !== this.id) this.clear();
     this.id = id && TRAILS[id] ? id : null;
   }
 
@@ -681,30 +839,22 @@ export class Trail {
     this.acc += dt * T.rate;
     while (this.acc >= 1) { this.acc -= 1; ps.spawn(T.make(o)); }
     if (T.ribbon) {
-      // six bands side by side (seen from behind in a run) or stacked (seen
-      // from the side in the shop), laid down evenly so the ribbon has no gaps
-      this.ribbonAcc += dt * 55;
-      const side = o.across === 'side';
-      const n = Math.floor(this.ribbonAcc);
-      const speed = o.v * 0.44;
-      for (let j = 0; j < n; j++) {
-        // spread this frame's columns over the stretch the frame covered (no gaps on slow phones)
-        const back = ((n - 1 - j) / Math.max(1, n)) * dt * speed;
-        RAINBOW.forEach((color, k) => {
-          const off = (2.5 - k) * 0.08;
-          this.glow.spawn({
-            x: o.x + (side ? off : 0) + o.bx * back, y: o.y + (side ? -0.15 : off), z: o.z + o.bz * back,
-            vx: o.bx * speed, vy: 0, vz: o.bz * speed,
-            color, size: 0.17, life: 0.5, shape: 0, fade: 0.55,
-          });
-        });
-      }
-      this.ribbonAcc -= n;
+      if (!this.ribbon) this.ribbon = new RainbowTrail(this.scene);
+      this.ribbonOrigin = o;
     }
   }
 
-  update(dt) { this.glow.update(dt); this.flat.update(dt); }
-  clear() { this.glow.clear(); this.flat.clear(); this.acc = 0; this.ribbonAcc = 0; }
+  update(dt) {
+    this.glow.update(dt);
+    this.flat.update(dt);
+    if (this.ribbon) this.ribbon.update(dt, this.ribbonOrigin);
+    this.ribbonOrigin = null;
+  }
+  clear() {
+    this.glow.clear(); this.flat.clear(); this.acc = 0;
+    if (this.ribbon) this.ribbon.mesh.visible = false;
+    this.ribbonOrigin = null;
+  }
   setView(h, fov, max) { this.glow.setView(h, fov, max); this.flat.setView(h, fov, max); }
   setBudget(f) { this.glow.setBudget(f); this.flat.setBudget(f); }
 }
@@ -759,11 +909,17 @@ export function renderIcon(renderer, id, size = 168) {
       ps.spawn({ ...p, x: -0.62 + u * 1.24 + R(-0.05, 0.05), y: -0.4 + Math.sin(u * 2.4) * 0.62 + R(-0.12, 0.12), z: 0, vx: 0, vy: 0, vz: 0, gravity: 0, life: 10, grow: 0, size: p.size * 2.5 * (0.55 + 0.45 * u) });
     }
     if (T.ribbon) {
-      for (let i = 0; i < 40; i++) {
-        const u = i / 39;
-        RAINBOW.forEach((color, k) => ps.spawn({ x: -0.66 + u * 1.32, y: -0.32 + Math.sin(u * 2.6) * 0.52 + 0.27 - k * 0.11, z: 0, color, size: 0.25, life: 10, shape: 0 }));
+      if (!st.ribbon) {
+        st.ribbon = rainbowRibbon(true);
+        for (let i = 0; i <= ROWS; i++) {
+          const u = i / ROWS;
+          st.ribbon.row(i, 0.71 - 1.52 * u, 0.26 - 0.83 * u * u, 0, 0, -0.38 * (1 - 0.55 * u * u));
+        }
       }
-      for (let i = 0; i < 5; i++) ps.spawn({ x: R(-0.6, 0.6), y: R(-0.3, 0.5), z: 0.05, color: '#FFFFFF', size: R(0.2, 0.3), life: 10, shape: 1 });
+      holder.add(st.ribbon.mesh);
+      for (const [x, y, size] of [[-0.47, 0.3, 0.36], [0.26, -0.37, 0.42], [0.58, 0.48, 0.29]]) {
+        ps.spawn({ x, y, z: 0.05, color: '#FFFFFF', size, life: 10, shape: 1, angle: 0 });
+      }
     }
     st.particles.glow.update(0.08);
     st.particles.flat.update(0.08);

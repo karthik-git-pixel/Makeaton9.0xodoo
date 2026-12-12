@@ -81,9 +81,9 @@ insert into public.shop_items (id, slot, price) values
   ('stardust',    'trail',  2500),
   ('confetti',    'trail',  5000),
   ('hearts',      'trail',  8000),
-  ('blaze',       'trail', 12000),
+  ('rainbow',     'trail', 12000),
   ('glitch',      'trail', 20000),
-  ('rainbow',     'trail', 35000)
+  ('blaze',       'trail', 35000)
 on conflict (id) do update set slot = excluded.slot, price = excluded.price, on_sale = true;
 
 

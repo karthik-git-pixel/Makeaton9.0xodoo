@@ -1,22 +1,24 @@
 /**
  * Run-A-Ton · audio.js
- * The game's sound effects using the Web Audio API:
+ * The game's Web Audio mixer:
  *
+ *   music  Redline, a 160 BPM instrumental loop during runs.
  *   sfx    coin / sparkle (assets/play/coin.wav sample, trimmed for instant
  *          hit-synced playback) and hit / crash (synthesized live).
  *
  * Browsers only allow sound after the player has touched the page, so nothing
- * plays until the first tap or key press. Sound effects have an on/off switch,
- * remembered in localStorage.
+ * plays until the first tap or key press. Music and effects have separate
+ * switches, remembered in localStorage.
  *
  * Everything goes through a gentle compressor, so stacked sounds never clip.
  */
 
 const Ctor = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
 const COIN_URL = new URL('../../assets/play/coin.wav', import.meta.url).href;
+const MUSIC_URL = new URL('../../assets/play/redline.mp3', import.meta.url).href;
 
-const STORE = { sfx: 'mat9-24h-sfx' };
-const LEVEL = { master: 0.85, sfx: 0.8 };
+const STORE = { sfx: 'mat9-24h-sfx', music: 'mat9-24h-music' };
+const LEVEL = { master: 0.85, sfx: 0.8, music: 0.155 };
 
 const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -41,10 +43,14 @@ const COIN_MAX_QUEUE = 0.14; // never schedule more than 140 ms ahead
 export class AudioEngine {
   constructor() {
     this.supported = !!Ctor;
-    this.on = { sfx: readOn(STORE.sfx) };
+    this.on = { sfx: readOn(STORE.sfx), music: readOn(STORE.music) };
     this.ctx = null;
     this.ready = false;     // the player has touched the page and sound is running
     this.paused = false;
+    this.inRun = false;
+    this.musicLoading = false;
+    this.track = null;
+    this.musicOffset = 0;
     this.engine = null;     // the rocket's rumble, while flying
     this.last = {};
     this.coinAt = -10;
@@ -165,20 +171,22 @@ export class AudioEngine {
     this.decodeCoin();
     if (this.ready) return;
     this.ready = true;
+    this.syncMusic();
     this.emit();
   }
 
   /* --- switches --------------------------------------------------------------- */
 
-  isOn(kind = 'sfx') { return kind === 'sfx' ? !!this.on.sfx : false; }
+  isOn(kind = 'sfx') { return this.on[kind] === true; }
 
-  /** Turns sound effects on or off; returns the new state. */
+  /** Turns music or sound effects on or off; returns the new state. */
   toggle(kind = 'sfx') {
-    if (kind !== 'sfx') return false;
-    const on = !this.on.sfx;
-    this.on.sfx = on;
-    saveOn(STORE.sfx, on);
-    if (this.ctx) {
+    if (kind !== 'sfx' && kind !== 'music') return false;
+    const on = !this.on[kind];
+    this.on[kind] = on;
+    saveOn(STORE[kind], on);
+    if (kind === 'music') this.syncMusic();
+    else if (this.ctx) {
       const bus = this.sfxBus;
       const t = this.ctx.currentTime;
       bus.gain.cancelScheduledValues(t);
@@ -200,21 +208,72 @@ export class AudioEngine {
   }
 
   state() {
-    return { sfx: this.on.sfx, supported: this.supported, ready: this.ready };
+    return { ...this.on, supported: this.supported, ready: this.ready };
+  }
+
+  /* --- soundtrack ------------------------------------------------------------ */
+
+  music(inRun) {
+    this.inRun = inRun;
+    this.syncMusic();
+  }
+
+  pause(on) {
+    this.paused = on;
+    this.syncMusic();
+  }
+
+  /** Load once on the first unmuted run. A slow download can outlast the run. */
+  async loadMusic() {
+    if (this.musicLoading) return;
+    this.musicLoading = true;
+    try {
+      const res = await fetch(MUSIC_URL);
+      if (!res.ok) return;
+      this.buffers.music = await this.ctx.decodeAudioData(await res.arrayBuffer());
+    } catch (e) {
+      return; // play without music and retry on the next run
+    } finally {
+      this.musicLoading = false;
+    }
+    this.syncMusic();
+  }
+
+  /** Keep the beat across pauses and retries, with a short fade at each end. */
+  syncMusic() {
+    if (!this.ready) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    if (!this.inRun || this.paused || !this.on.music) {
+      if (!this.track) return;
+      const { source, gain, startedAt } = this.track;
+      this.musicOffset = (now - startedAt) % source.buffer.duration;
+      gain.gain.setTargetAtTime(0, now, 0.018);
+      source.stop(document.hidden ? now : now + 0.12);
+      this.track = null;
+      return;
+    }
+    if (this.track) return;
+    if (!this.buffers.music) { this.loadMusic(); return; }
+
+    const source = ctx.createBufferSource();
+    source.buffer = this.buffers.music;
+    source.loop = true;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(LEVEL.music, now, 0.03);
+    source.connect(gain);
+    gain.connect(this.master);
+    source.start(now, this.musicOffset);
+    this.track = { source, gain, startedAt: now - this.musicOffset };
   }
 
   /* --- compatibility / no-op hooks ------------------------------------------- */
 
-  music() {}
   update() {}
   duck() {}
   slowmo() {}
   windDown() {}
-
-  pause(on) {
-    this.paused = on;
-  }
-
   rocket() {}
 
   /** Plays an effect by name (see FX below); options depend on the effect. */

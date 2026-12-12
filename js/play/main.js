@@ -58,7 +58,7 @@ export const TUNING = {
 const params = new URLSearchParams(location.search);
 const CAPTURE = params.has('capture'); // tests step the clock by hand
 const DEBUG = params.has('debug');
-/* Sound effects (coin collection and obstacle hit) are enabled via js/play/audio.js. */
+/* Music and sound effects share the mixer in js/play/audio.js. */
 const SOUND = true;
 const REDUCED_MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -175,7 +175,7 @@ function start() {
       celebrate: () => { confetti(80, { x: 0, y: 2.8, z: 0.4 }); sparkleBurst(0, 1.0, 0.45, 18); },
     },
   });
-  // Sound effects (they start with the first tap or key: browsers ask for one)
+  // The first tap or key unlocks the audio context.
   if (SOUND && !CAPTURE) audio.init();
 
   // Full-screen effects, and particles: dust/steam/confetti, and glowing sparkles/shards/flames
@@ -335,7 +335,8 @@ function start() {
   function toTitle() {
     G.state = 'title';
     G.stateTime = 0;
-    G.paused = false;
+    audio.music(false);
+    setPaused(false);
     Object.assign(G, { lane: 1, x: 0, vx: 0, y: 0, vy: 0, airborne: false, flying: false, slideLeft: 0, speed: 0, power: freshPowers(), shield: false });
     mascot.reset();
     mascot.setMode('title');
@@ -390,6 +391,7 @@ function start() {
     rocketRide.visible = false;
     ui.hide();
     ui.setHudVisible(true);
+    audio.music(true);
     quality.resetProbe();
   }
 
@@ -425,6 +427,7 @@ function start() {
     G.shake = REDUCED_MOTION ? 0.12 : 0.35;
     G.cause = item ? item.type : null;
     ui.setPowers([]);
+    audio.music(false);
     audio.sfx('crash', { cause: G.cause, bug: !!(item && item.T && item.T.bug) });
     const score = Math.floor(G.score);
     const newBest = score > G.best;
@@ -529,12 +532,13 @@ function start() {
       // ...or start over, or leave the run for the start screen
       ui.actions([
         { label: 'Restart', icon: 'restart', onClick: () => { setPaused(false); startRun(); } },
-        { label: 'Home', icon: 'home', onClick: () => { setPaused(false); toTitle(); } },
+        { label: 'Home', icon: 'home', onClick: toTitle },
       ]);
-      // ...and the sound switch
+      // ...and the sound switches
       if (SOUND && audio.supported) {
         ui.toggles([
           { label: 'Sounds', icon: 'sound', on: audio.isOn('sfx'), toggle: () => audio.toggle('sfx') },
+          { label: 'Music', icon: 'music', on: audio.isOn('music'), toggle: () => audio.toggle('music') },
         ]);
       }
     } else { ui.hide(); last = performance.now(); }
@@ -551,13 +555,7 @@ function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
   window.addEventListener('pagehide', () => setPaused(true));
 
-  /* Sound: a soft click for the menus' buttons (Tap to run and Run again have their
-     own sound), and the start screen's sound effects switch. Capture
-     phase, so Resume still counts as a pause-card click when it's handled. */
-  app.addEventListener('click', (e) => {
-    const b = e.target.closest && e.target.closest('button');
-    if (!b || b.id === 'playBtn' || b.hasAttribute('data-sound') || (b === ui.overlayBtn && !G.paused)) return;
-  }, true);
+  // Keep the title switches in sync with changes made on the pause card.
   const soundBtns = [...app.querySelectorAll('[data-sound]')];
   for (const b of soundBtns) {
     b.hidden = !SOUND || !audio.supported;
@@ -1220,7 +1218,7 @@ function start() {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     running = false;
-    if (G.state === 'run') { G.paused = true; ui.show({ title: 'Paused', text: 'Graphics are restarting…', button: 'Resume' }); }
+    if (G.state === 'run') { setPaused(true); ui.show({ title: 'Paused', text: 'Graphics are restarting…', button: 'Resume' }); }
   });
   canvas.addEventListener('webglcontextrestored', () => {
     running = true;
