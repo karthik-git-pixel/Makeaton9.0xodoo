@@ -531,15 +531,12 @@ function start() {
         { label: 'Restart', icon: 'restart', onClick: () => { setPaused(false); startRun(); } },
         { label: 'Home', icon: 'home', onClick: () => { setPaused(false); toTitle(); } },
       ]);
-      // ...and sound switches
-      const soundToggles = [];
+      // ...and the sound switch
       if (SOUND && audio.supported) {
-        soundToggles.push({ label: 'Sounds', icon: 'sound', on: audio.isOn('sfx'), toggle: () => audio.toggle('sfx') });
+        ui.toggles([
+          { label: 'Sounds', icon: 'sound', on: audio.isOn('sfx'), toggle: () => audio.toggle('sfx') },
+        ]);
       }
-      if (SOUND) {
-        soundToggles.push({ label: 'Music', icon: 'sound', on: audio.isOn('music'), toggle: () => audio.toggle('music') });
-      }
-      if (soundToggles.length) ui.toggles(soundToggles);
     } else { ui.hide(); last = performance.now(); }
   }
 
@@ -563,7 +560,7 @@ function start() {
   }, true);
   const soundBtns = [...app.querySelectorAll('[data-sound]')];
   for (const b of soundBtns) {
-    b.hidden = !SOUND || (b.dataset.sound === 'sfx' && !audio.supported);
+    b.hidden = !SOUND || !audio.supported;
     b.addEventListener('click', () => audio.toggle(b.dataset.sound));
   }
   audio.onChange((s) => {

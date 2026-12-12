@@ -1,6 +1,6 @@
 /**
  * Run-A-Ton · audio.js
- * The game's sound effects using the Web Audio API and its looping background music:
+ * The game's sound effects using the Web Audio API:
  *
  *   sfx    coin / sparkle (assets/play/coin.wav sample, trimmed for instant
  *          hit-synced playback) and hit / crash (synthesized live).
@@ -14,9 +14,8 @@
 
 const Ctor = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
 const COIN_URL = new URL('../../assets/play/coin.wav', import.meta.url).href;
-const MUSIC_URL = new URL('../../assets/play/psychronic-laser-runner-371007.mp3', import.meta.url).href;
 
-const STORE = { sfx: 'mat9-24h-sfx', music: 'mat9-24h-music' };
+const STORE = { sfx: 'mat9-24h-sfx' };
 const LEVEL = { master: 0.85, sfx: 0.8 };
 
 const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -42,13 +41,7 @@ const COIN_MAX_QUEUE = 0.14; // never schedule more than 140 ms ahead
 export class AudioEngine {
   constructor() {
     this.supported = !!Ctor;
-    this.on = { sfx: readOn(STORE.sfx), music: readOn(STORE.music) };
-    this.musicPlayer = typeof Audio !== 'undefined' ? new Audio(MUSIC_URL) : null;
-    if (this.musicPlayer) {
-      this.musicPlayer.loop = true;
-      this.musicPlayer.preload = 'auto';
-      this.musicPlayer.volume = 0.28;
-    }
+    this.on = { sfx: readOn(STORE.sfx) };
     this.ctx = null;
     this.ready = false;     // the player has touched the page and sound is running
     this.paused = false;
@@ -68,22 +61,16 @@ export class AudioEngine {
 
   /** Waits for the first touch or key press (sound needs one). Call once. */
   init() {
-    if (this.started) return;
+    if (!this.supported || this.started) return;
     this.started = true;
-    if (this.supported) this.preloadCoin();
-    const wake = () => { this.playMusic(); this.unlock(); };
+    this.preloadCoin();
+    const wake = () => this.unlock();
     for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) {
       window.addEventListener(type, wake, { capture: true, passive: true });
     }
     // silent while the tab is hidden; back when it's shown
-    const sleep = () => {
-      if (this.ctx) this.ctx.suspend().catch(() => {});
-      if (this.musicPlayer) this.musicPlayer.pause();
-    };
-    const resume = () => {
-      if (this.ctx && this.ready && !document.hidden) this.ctx.resume().catch(() => {});
-      if (this.ready && !document.hidden && !this.paused) this.playMusic();
-    };
+    const sleep = () => { if (this.ctx) this.ctx.suspend().catch(() => {}); };
+    const resume = () => { if (this.ctx && this.ready && !document.hidden) this.ctx.resume().catch(() => {}); };
     document.addEventListener('visibilitychange', () => (document.hidden ? sleep() : resume()));
     window.addEventListener('pagehide', sleep);
     window.addEventListener('pageshow', resume);
@@ -176,7 +163,6 @@ export class AudioEngine {
 
   wake() {
     this.decodeCoin();
-    this.playMusic();
     if (this.ready) return;
     this.ready = true;
     this.emit();
@@ -184,18 +170,10 @@ export class AudioEngine {
 
   /* --- switches --------------------------------------------------------------- */
 
-  isOn(kind = 'sfx') { return kind === 'music' ? !!this.on.music : kind === 'sfx' ? !!this.on.sfx : false; }
+  isOn(kind = 'sfx') { return kind === 'sfx' ? !!this.on.sfx : false; }
 
-  /** Turns sound effects or music on or off; returns the new state. */
+  /** Turns sound effects on or off; returns the new state. */
   toggle(kind = 'sfx') {
-    if (kind === 'music') {
-      this.on.music = !this.on.music;
-      saveOn(STORE.music, this.on.music);
-      if (this.on.music) this.playMusic();
-      else if (this.musicPlayer) this.musicPlayer.pause();
-      this.emit();
-      return this.on.music;
-    }
     if (kind !== 'sfx') return false;
     const on = !this.on.sfx;
     this.on.sfx = on;
@@ -222,12 +200,12 @@ export class AudioEngine {
   }
 
   state() {
-    return { sfx: this.on.sfx, music: this.on.music, supported: this.supported, ready: this.ready };
+    return { sfx: this.on.sfx, supported: this.supported, ready: this.ready };
   }
 
   /* --- compatibility / no-op hooks ------------------------------------------- */
 
-  music() { this.playMusic(); }
+  music() {}
   update() {}
   duck() {}
   slowmo() {}
@@ -235,15 +213,6 @@ export class AudioEngine {
 
   pause(on) {
     this.paused = on;
-    if (on && this.musicPlayer) this.musicPlayer.pause();
-    else if (!on && this.ready && !document.hidden) this.playMusic();
-  }
-
-  /** Starts or resumes the looping background track after the player's gesture. */
-  playMusic() {
-    if (!this.on.music || !this.musicPlayer || this.paused || document.hidden) return;
-    const playback = this.musicPlayer.play();
-    if (playback && typeof playback.catch === 'function') playback.catch(() => {});
   }
 
   rocket() {}
