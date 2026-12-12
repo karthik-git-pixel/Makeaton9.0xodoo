@@ -409,7 +409,7 @@ body {
 .card__slot:has(.card__actions) { margin-bottom: 0; }
 .card__actions .btn { gap: 6px; }
 .card__actions svg, .result__row svg { fill: currentColor; flex: none; }
-/* Sound effects switch under them */
+/* Sound switches under the pause card */
 .card__toggles { display: flex; gap: 10px; justify-content: center; margin: 10px 0 0; }
 .btn--switch { --face: var(--paper); gap: 6px; }
 .btn--switch svg { fill: currentColor; flex: none; overflow: visible; }
@@ -644,9 +644,8 @@ body {
 }
 .icon-btn__live[hidden] { display: none; }
 
-/* Sound effects on/off: a small round sticker button in the top
-   corner, beside the Make-A-Ton logo and clear of the big title.
-   Off: grey, with a slash through the speaker icon. */
+/* Sound effects and music switches in the title's top corner.
+   Off: grey, with a slash through the icon. */
 .title__sound {
   position: absolute;
   top: calc(var(--safe-t) + 14px);
@@ -659,7 +658,7 @@ body {
   box-shadow: 0 0 0 2.5px #fff, 0 0 0 4.5px var(--ink), 0 4px 0 4.5px var(--ink);
   animation: drop-in 0.6s cubic-bezier(.2, 1.4, .4, 1) 1.9s both;
 }
-.title__sound:not(:has(.sound-btn:not([hidden]))) { display: none; } /* no Web Audio: no switches */
+.title__sound:not(:has(.sound-btn:not([hidden]))) { display: none; }
 .sound-btn {
   --face: var(--paper);
   display: grid;
@@ -677,6 +676,7 @@ body {
 .sound-btn[hidden] { display: none; }
 .sound-btn svg { width: 20px; height: 20px; fill: currentColor; overflow: visible; transition: translate 0.1s ease; }
 .sound-btn--sfx { --face: #9EE6B8; }
+.sound-btn--music { --face: #B9D3FF; }
 .sound-btn[aria-pressed="false"] { --face: #CFC7BA; }
 .sound-btn:active svg { translate: 0 2px; }
 .sound-btn:focus-visible { outline: 3px solid var(--blue); outline-offset: -5px; }
