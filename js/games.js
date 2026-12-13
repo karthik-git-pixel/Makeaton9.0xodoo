@@ -8,7 +8,7 @@
 // The menu opens with Run-A-Ton on top, the 3D endless runner and the featured
 // (highlighted) game of Make-A-Ton 9.0. It is its own page
 // (play.html, js/play/*), so its card is a plain link there; its best score is
-// the one the game saves in this browser (mat9-24h-best-score).
+// the one the game saves in this browser (see BEST_KEY in js/play/main.js).
 (() => {
   if (window.MakeatonArcade) return;
 
@@ -450,7 +450,7 @@
               <span class="arcade-card__name">Run-A-Ton</span>
               <span class="arcade-card__how">The endless 3D hackathon run. Dodge bugs, top the leaderboard.</span>
               <span class="arcade-card__foot">
-                <span class="arcade-card__best" data-best="mat9-24h-best-score"></span>
+                <span class="arcade-card__best" data-best="mat9-24h-best-score-3"></span>
                 <span class="arcade-card__go">Play<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.2-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></span>
               </span>
             </a>
@@ -563,14 +563,9 @@
   }
 
   function syncBest() {
-    // Run-A-Ton started season 2 on 2026-11-27 (harder game, board cleared): a
-    // best saved before that is from the old game, until the game resets it
-    let runSeason = '';
-    try { runSeason = localStorage.getItem('mat9-24h-season') || ''; } catch { /* storage blocked */ }
     dialog.querySelectorAll('[data-best]').forEach((el) => {
-      const old = el.dataset.best === 'mat9-24h-best-score' && runSeason !== '2';
-      const best = old ? 0 : store.get(el.dataset.best);
-      el.textContent = best ? `Best ${best.toLocaleString('en-IN')}` : 'New game';
+      const best = store.get(el.dataset.best);
+      el.textContent = best || el.closest('.arcade-card--run') ? `Best ${best.toLocaleString('en-IN')}` : 'New game';
     });
   }
 

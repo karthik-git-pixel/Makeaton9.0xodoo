@@ -101,14 +101,10 @@ const store = {
   },
 };
 
-/* Seasons: the leaderboard was cleared on 2026-11-27, when the game got harder,
-   so everyone's own best starts again too (once per browser). A new season
-   later: bump this and clear the board (supabase/reset-board-2026-11-27.sql). */
-const SEASON = '2';
-if (store.get('season', '1') !== SEASON) {
-  store.set('best-score', '0');
-  store.set('season', SEASON);
-}
+// Use a new key on each board reset so an older tab cannot restore its best.
+// Keep the Run-A-Ton card in js/games.js in sync.
+const BEST_KEY = 'best-score-3';
+if (store.get('best-score', '0') !== '0') store.set('best-score', '0');
 const seen = (() => {
   try { return JSON.parse(store.get('seen', '{}')) || {}; } catch (e) { return {}; }
 })();
@@ -270,7 +266,7 @@ function start() {
     runTime: 0,
     madFrom: Infinity, // metres where mad speed starts (after MAD.at seconds)
     madAnnounced: false,
-    best: parseInt(store.get('best-score', '0'), 10) || 0,
+    best: parseInt(store.get(BEST_KEY, '0'), 10) || 0,
     newBest: false,
     shake: 0,
     sparkles: 0,
@@ -433,7 +429,7 @@ function start() {
     const newBest = score > G.best;
     if (newBest) {
       G.best = score;
-      store.set('best-score', String(score));
+      store.set(BEST_KEY, String(score));
     }
     // For the leaderboard and sign-in to hook into later
     const detail = {

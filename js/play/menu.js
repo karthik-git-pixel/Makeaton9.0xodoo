@@ -213,9 +213,9 @@ export class Menu {
     const p = online.signedIn && online.profile;
     if (p) this.meFace.replaceChildren(avatar(p.mascot, 48));
     else this.meFace.innerHTML = this.meIcon;
-    this.meTag.hidden = !(best > 0);
-    this.meTag.textContent = best > 0 ? compact(best) : '';
-    const bestText = best > 0 ? `, best ${formatScore(best)}` : '';
+    this.meTag.hidden = false;
+    this.meTag.textContent = compact(best);
+    const bestText = `, best ${formatScore(best)}`;
     this.meBtn.setAttribute('aria-label', p ? `${p.username}: your profile${bestText}` : `Sign in to go on the leaderboard${bestText}`);
     this.meBtn.title = p ? 'Your profile' : 'Sign in';
     const rank = p && this.top && this.top.rank;
